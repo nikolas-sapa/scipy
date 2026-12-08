@@ -365,7 +365,8 @@ masked array with ``mask=False``.
 def _axis_nan_policy_factory(tuple_to_result, default_axis=0,
                              n_samples=1, paired=False,
                              result_to_tuple=None, too_small=0,
-                             n_outputs=2, kwd_samples=(), override=None):
+                             n_outputs=2, kwd_samples=(), override=None,
+                             axis_aligned_kwd_samples=()):
     """Factory for a wrapper that adds axis/nan_policy params to a function.
 
     Parameters
@@ -420,6 +421,9 @@ def _axis_nan_policy_factory(tuple_to_result, default_axis=0,
         decorator overrides the function's behavior for multimensional input.
         Use ``'nan_propagation': False`` to ensure that the decorator does not
         override the function's behavior for ``nan_policy='propagate'``.
+    axis_aligned_kwd_samples : sequence, default: ()
+        Names of keyword samples for which one-dimensional input is aligned
+        with a scalar reduction axis before broadcasting.
     """
     # Specify which existing behaviors the decorator must override
     temp = override or {}
@@ -513,6 +517,10 @@ def _axis_nan_policy_factory(tuple_to_result, default_axis=0,
             # as positional args right after the first n_samp args
             kwd_samp = [name for name in kwd_samples
                         if kwds.get(name, None) is not None]
+            axis_aligned_indices = [
+                n_samp + kwd_samp.index(name)
+                for name in axis_aligned_kwd_samples if name in kwd_samp
+            ]
             n_kwd_samp = len(kwd_samp)
             if not kwd_samp:
                 hypotest_fun_out = hypotest_fun_in
@@ -554,6 +562,32 @@ def _axis_nan_policy_factory(tuple_to_result, default_axis=0,
                     reduced_axes = tuple(range(n_dims))
                 samples = [xp_ravel(sample) for sample in samples]
             else:
+                if axis_aligned_indices:
+                    if np.isscalar(axis):
+                        axis_scalar = axis
+                    elif len(axis) == 1:
+                        axis_scalar = axis[0]
+                    else:
+                        axis_scalar = None
+
+                    try:
+                        axis_int = int(axis_scalar)
+                        if axis_int != axis_scalar:
+                            axis_int = None
+                    except (TypeError, ValueError):
+                        axis_int = None
+
+                    if axis_int is not None:
+                        ndim = samples[0].ndim
+                        axis_int = axis_int + ndim if axis_int < 0 else axis_int
+                        if 0 <= axis_int < ndim and ndim > 1:
+                            shape = [1] * ndim
+                            shape[axis_int] = samples[0].shape[axis_int]
+                            for i in axis_aligned_indices:
+                                if (samples[i].ndim == 1
+                                        and samples[i].shape[0] == shape[axis_int]):
+                                    samples[i] = xp.reshape(samples[i], tuple(shape))
+
                 # don't ignore any axes when broadcasting if paired
                 samples = _broadcast_arrays(samples, axis=axis if not paired else None)
                 axis = (axis,) if np.isscalar(axis) else axis

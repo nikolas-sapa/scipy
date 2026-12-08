@@ -7006,6 +7006,12 @@ class TestHMean:
         desired = 3
         check_equal_hmean(a, desired, weights=weights, rtol=1e-5, xp=xp)
 
+    def test_weights_1d_axis0(self, xp):
+        a = np.array([[1, 2, 5], [3, 4, 6]])
+        weights = np.array([3, 1])
+        desired = np.array([1.2, 16/7, 120/23])
+        check_equal_hmean(a, desired, axis=0, weights=weights, rtol=1e-14, xp=xp)
+
     def test_weights_2d_axis0(self, xp):
         # Desired result from:
         # https://www.hackmath.net/en/math-problem/35871
@@ -7224,6 +7230,17 @@ class TestPMean:
         weights = [10, 5, 3]
         desired = TestPMean.wpmean_reference(np.array(a), p, weights)
         check_equal_pmean(a, p, desired, weights=weights, rtol=1e-5, xp=xp)
+
+    def test_weights_1d_axis0(self, xp):
+        a = np.array([[1, 2, 5], [3, 4, 6]])
+        p = 2
+        weights = np.array([3, 1])
+        desired = np.array([
+            TestPMean.wpmean_reference(a[:, j], p, weights)
+            for j in range(a.shape[1])
+        ])
+        check_equal_pmean(a, p, desired, axis=0, weights=weights,
+                          rtol=1e-14, xp=xp)
 
     @skip_xp_backends(
         np_only=True,
